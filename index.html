@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#070707">
+<link rel="manifest" href="manifest-customer.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <title>السلطان</title>
 <link href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -47,10 +53,23 @@ nav button[aria-current="page"]{color:#000;background:#e6e8eb;box-shadow:inset 0
 .wheel{width:200px;height:200px;margin:14px auto;border-radius:50%;border:4px solid var(--silver);background:conic-gradient(#2b2b2b 0 45deg,#777 0 90deg,#1c1c1c 0 135deg,#9a9a9a 0 180deg,#333 0 225deg,#bbb 0 270deg,#111 0 315deg,#666 0 360deg);position:relative;transition:transform 3.5s cubic-bezier(.17,.67,.12,1)}
 .wheel:after{content:'';position:absolute;inset:calc(50% - 12px);background:var(--silver);border-radius:50%}
 @media(prefers-reduced-motion:reduce){.wheel{transition:none}}
+
+.crown{background:none;border:1.5px solid var(--silver);color:var(--silver);border-radius:99px;padding:6px 16px;font:700 1.05rem Tajawal,sans-serif;cursor:pointer}
+.crown.on{background:var(--silver);color:var(--dk)}
+.lb{position:fixed;inset:0;background:rgba(0,0,0,.95);z-index:20;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) 12px calc(12px + env(safe-area-inset-bottom,0px))}
+.lb .top2{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0}
+.lb .pic{flex:1;overflow:auto;display:flex;align-items:center;justify-content:center}
+.lb img{max-width:100%;max-height:100%;object-fit:contain;border-radius:10px;cursor:zoom-in}
+.lb .pic.zoom{align-items:flex-start;justify-content:flex-start}
+.lb .pic.zoom img{max-width:none;max-height:none;width:250%;cursor:zoom-out}
+.wheelbox{width:250px;margin:6px auto}
+.wheelbox svg{width:250px;height:250px;display:block;transition:transform 4s cubic-bezier(.17,.67,.12,1)}
+@media(prefers-reduced-motion:reduce){.wheelbox svg{transition:none}}
 </style>
 </head>
 <body>
-<header><span class="logo">السلطان</span><button class="btn alt" id="authBtn">دخول</button></header>
+<header><span class="logo">السلطان</span><span><button class="btn alt" id="installBtn" hidden>ثبّت التطبيق</button> <button class="btn alt" id="authBtn">دخول</button></span></header>
+<div id="ioshint" class="mute" hidden style="text-align:center;padding:6px 12px">لتثبيت التطبيق على الآيفون: اضغط زر المشاركة ثم "إضافة إلى الشاشة الرئيسية".</div>
 <main id="view" tabindex="-1"></main>
 <nav id="nav"></nav>
 <script>
@@ -77,33 +96,48 @@ var P=[['designs','التصاميم'],['order','اطلب'],['pay','الدفع'],
 async function go(p){page=p;nav.innerHTML='';P.forEach(function(x){var b=h('button',{onclick:function(){go(x[0])}},[x[1]]);if(x[0]===p)b.setAttribute('aria-current','page');nav.appendChild(b)});view.innerHTML='';
 if(p!=='designs'&&!me){view.appendChild(h('h2',0,[P.filter(function(x){return x[0]===p})[0][1]]));view.appendChild(h('p',{class:'mute'},['سجّل دخولك للمتابعة.']));authCard('login',function(){go(p)});return}
 try{await({designs:designs,order:orderP,pay:pay,rewards:rewards,mine:mine})[p]()}catch(e){view.appendChild(h('p',{class:'msg err'},['تعذّر التحميل، تأكد من الاتصال وحاول مرة ثانية.']))}window.scrollTo(0,0)}
-async function designs(){view.appendChild(h('h2',0,['أعمالنا']));var r=await sb.from('designs').select('title,category,image_url').order('created_at',{ascending:false}),all=r.data||[],f0='الكل',cats=['الكل'];
+async function designs(){view.appendChild(h('h2',0,['أعمالنا']));var r=await sb.from('designs').select('id,title,category,image_url,likes_count').order('created_at',{ascending:false}),all=r.data||[],f0='الكل',cats=['الكل'],mine={};
+if(me){var lk=await sb.from('design_likes').select('design_id').eq('user_id',me.id);(lk.data||[]).forEach(function(z){mine[z.design_id]=1})}
+function openLB(x){if(!/^https:\/\//.test(x.image_url||''))return;var ov=h('div',{class:'lb',role:'dialog','aria-modal':'true'}),pic=h('div',{class:'pic'}),img=h('img',{alt:x.title||'',src:x.image_url}),cm=h('span',{class:'mute',role:'status'}),cr=h('button',{class:'crown'+(mine[x.id]?' on':''),'aria-label':'إعجاب'},['👑 '+(x.likes_count||0)]),cl=h('button',{class:'btn alt'},['إغلاق']);
+img.onclick=function(){pic.classList.toggle('zoom')};
+cr.onclick=async function(){if(!me){cm.textContent='سجّل دخولك لتعجب بالتصميم.';return}cr.disabled=true;
+if(mine[x.id]){var d1=await sb.from('design_likes').delete().eq('design_id',x.id).eq('user_id',me.id);if(!d1.error){delete mine[x.id];x.likes_count=Math.max(0,(x.likes_count||0)-1)}}
+else{var i1=await sb.from('design_likes').insert({design_id:x.id,user_id:me.id});if(!i1.error){mine[x.id]=1;x.likes_count=(x.likes_count||0)+1}}
+cr.className='crown'+(mine[x.id]?' on':'');cr.textContent='👑 '+(x.likes_count||0);cr.disabled=false;d()};
+cl.onclick=function(){ov.remove()};
+ov.appendChild(h('div',{class:'top2'},[h('b',0,[x.title||x.category]),cl]));pic.appendChild(img);ov.appendChild(pic);ov.appendChild(h('div',{class:'top2'},[cr,cm,h('span',{class:'mute'},['اضغط على الصورة لتكبيرها'])]));document.body.appendChild(ov)}
 all.forEach(function(d){if(d.category&&cats.indexOf(d.category)<0)cats.push(d.category)});var ch=h('div',{class:'chips'}),g=h('div',{class:'grid'});
-function d(){g.innerHTML='';all.filter(function(x){return f0==='الكل'||x.category===f0}).forEach(function(x){var w=h('div',{class:'work'},[h('span',0,[x.title||x.category])]);if(/^https:\/\//.test(x.image_url||''))w.style.backgroundImage='url("'+x.image_url+'")';g.appendChild(w)});[].forEach.call(ch.children,function(b){b.setAttribute('aria-pressed',b.textContent===f0)})}
+function d(){g.innerHTML='';all.filter(function(x){return f0==='الكل'||x.category===f0}).forEach(function(x){var w=h('div',{class:'work',role:'button',tabindex:'0',onclick:function(){openLB(x)},onkeydown:function(ev){if(ev.key==='Enter')openLB(x)}},[h('span',0,[(x.title||x.category)+' 👑 '+(x.likes_count||0)])]);if(/^https:\/\//.test(x.image_url||''))w.style.backgroundImage='url("'+x.image_url+'")';g.appendChild(w)});[].forEach.call(ch.children,function(b){b.setAttribute('aria-pressed',b.textContent===f0)})}
 cats.forEach(function(c){ch.appendChild(h('button',{class:'chip',onclick:function(){f0=c;d()}},[c]))});view.appendChild(ch);if(!all.length)view.appendChild(h('p',{class:'mute'},['ستظهر أعمالنا هنا قريباً.']));view.appendChild(g);d()}
-async function orderP(){view.appendChild(h('h2',0,['اطلب تصميمك']));var m=h('div',{class:'msg',role:'status'}),b=h('button',{class:'btn',type:'submit'},['أرسل الطلب']),ty=h('select',{id:'ot'},['دعوة زفاف','دعوة خطوبة','دعوة حفلة','تهنئة تخرج','كرت','معايدة'].map(function(x){return h('option',0,[x])}));
+async function orderP(){view.appendChild(h('h2',0,['اطلب تصميمك']));var m=h('div',{class:'msg',role:'status'}),b=h('button',{class:'btn',type:'submit'},['أرسل الطلب']),ty=h('select',{id:'ot'},['دعوة زفاف','دعوة خطوبة','دعوة حفلة','تهنئة تخرج','كرت','معايدة','كفر جوال'].map(function(x){return h('option',0,[x])}));
 view.appendChild(h('form',{class:'box',onsubmit:function(e){e.preventDefault();var fm=this;run(b,m,async function(){var x=await sb.from('orders').insert({user_id:me.id,name:V('on'),whatsapp:V('ow'),type:ty.value,details:V('od')});if(x.error)throw x.error;await sb.from('profiles').update({name:V('on')}).eq('id',me.id);fm.reset();ok(m,'وصل طلبك وسنتواصل معك على الواتساب.')})}},[].concat(fld('on','الاسم','text',{required:'',autocomplete:'name'}),fld('ow','رقم الواتساب','tel',{required:'',inputmode:'tel'}),[h('label',{for:'ot'},['نوع التصميم']),ty,h('label',{for:'od'},['التفاصيل']),h('textarea',{id:'od',rows:'4',required:''}),h('p',0,[b]),m])))}
 async function pay(){view.appendChild(h('h2',0,['الدفع']));var m=h('div',{class:'msg',role:'status'}),pf=h('input',{type:'file',accept:'image/*',id:'pf'}),am=h('input',{id:'am',type:'number',min:'1',inputmode:'numeric'}),b=h('button',{class:'btn'},['أرسل الإثبات']);
 b.onclick=function(){if(!pf.files[0]||!am.value){m.className='msg err';m.textContent='اكتب المبلغ وارفع الصورة.';return}run(b,m,async function(){var p=await up(pf.files[0],'pay'),x=await sb.from('payments').insert({user_id:me.id,amount_text:am.value+' ل.س',proof_url:p,status:'pending'});if(x.error)throw x.error;ok(m,'تم الإرسال، بانتظار تأكيد الإدارة.')})};
 view.appendChild(h('div',{class:'box'},[h('p',{class:'mute'},['امسح الباركود عبر تطبيق شام كاش وأرسل المبلغ، ثم ارفع صورة الإشعار.']),h('div',{class:'qr'},[h('img',{src:QR_IMG,alt:'باركود شام كاش'})]),h('div',{class:'mute',style:'text-align:center'},['أو حوّل على هذا الكود:']),h('div',{style:'text-align:center;direction:ltr;word-break:break-all;font-weight:700;user-select:all'},[QR_CODE]),h('label',{for:'am'},['المبلغ المدفوع (ل.س)']),am,h('label',{for:'pf'},['صورة إثبات الدفع']),pf,h('p',0,[b]),m]))}
-async function mine(){view.appendChild(h('h2',0,['طلباتي']));var q=await Promise.all([sb.from('orders').select('type,status,created_at').eq('user_id',me.id).order('created_at',{ascending:false}),sb.from('payments').select('amount_text,status,created_at').eq('user_id',me.id).order('created_at',{ascending:false}),sb.from('messages').select('body,reply,created_at').eq('user_id',me.id).order('created_at',{ascending:false}).limit(5)]);
+async function mine(){view.appendChild(h('h2',0,['طلباتي']));var pr=await sb.from('profiles').select('code').eq('id',me.id).single();view.appendChild(h('div',{class:'box'},[h('span',{class:'mute'},['كود حسابك: ']),h('b',{style:'direction:ltr;display:inline-block;user-select:all;letter-spacing:1px;color:#fff'},[(pr.data||{}).code||'—']),h('div',{class:'mute'},['اذكر الكود لما تتواصل معنا.'])]));var q=await Promise.all([sb.from('orders').select('type,status,created_at').eq('user_id',me.id).order('created_at',{ascending:false}),sb.from('payments').select('amount_text,status,created_at').eq('user_id',me.id).order('created_at',{ascending:false}),sb.from('messages').select('body,reply,created_at').eq('user_id',me.id).order('created_at',{ascending:false}).limit(5)]);
 var o=h('div',{class:'box'},[h('h3',0,['الطلبات'])]);if(!(q[0].data||[]).length)o.appendChild(h('p',{class:'mute'},['لا توجد طلبات بعد.']));(q[0].data||[]).forEach(function(x){o.appendChild(h('div',{class:'row'},[h('div',0,[h('b',0,[x.type]),h('div',{class:'mute'},[when(x.created_at)])]),h('span',{class:'tag'+(x.status==='مكتمل'?' ok':'')},[x.status])]))});view.appendChild(o);
-var p=h('div',{class:'box'},[h('h3',0,['الدفعات'])]);if(!(q[1].data||[]).length)p.appendChild(h('p',{class:'mute'},['لا توجد دفعات بعد.']));(q[1].data||[]).forEach(function(x){var d=x.status==='done';p.appendChild(h('div',{class:'row'},[h('div',0,[h('b',0,[x.amount_text]),h('div',{class:'mute'},[when(x.created_at)])]),h('span',{class:'tag'+(d?' ok':'')},[d?'تم التوصيل':'بانتظار التأكيد'])]))});view.appendChild(p);
+var p=h('div',{class:'box'},[h('h3',0,['الدفعات'])]);if(!(q[1].data||[]).length)p.appendChild(h('p',{class:'mute'},['لا توجد دفعات بعد.']));(q[1].data||[]).forEach(function(x){var S={pending:'بانتظار التأكيد',paid:'تم الدفع',partial:'الدفع غير كامل',unpaid:'غير مدفوع'};p.appendChild(h('div',{class:'row'},[h('div',0,[h('b',0,[x.amount_text]),h('div',{class:'mute'},[when(x.created_at)])]),h('span',{class:'tag'+(x.status==='paid'?' ok':'')},[S[x.status]||x.status])]))});view.appendChild(p);
 var m=h('div',{class:'msg',role:'status'}),ta=h('textarea',{id:'mb',rows:'3'}),s=h('button',{class:'btn'},['أرسل']);s.onclick=function(){if(!ta.value.trim())return;run(s,m,async function(){var x=await sb.from('messages').insert({user_id:me.id,body:ta.value.trim()});if(x.error)throw x.error;go('mine')})};
 var c=h('div',{class:'box'},[h('h3',0,['مشكلة؟ راسلنا']),h('label',{for:'mb'},['اكتب مشكلتك']),ta,h('p',0,[s]),m]);(q[2].data||[]).forEach(function(x){c.appendChild(h('div',{class:'row'},[h('div',0,[x.body,h('div',{class:'mute'},[when(x.created_at)]),x.reply?h('div',{class:'reply'},['الرد: '+x.reply]):h('span',{class:'tag'},['بانتظار الرد'])])]))});view.appendChild(c)}
 
+function wheelSVG(P){var ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg'),n=P.length,st=360/n,cols=['#2b2b2b','#777','#1c1c1c','#9a9a9a','#333','#bbb','#111','#666'];s.setAttribute('viewBox','-102 -102 204 204');s.setAttribute('role','img');s.setAttribute('aria-label','عجلة الحظ');
+function pt(a,r){var t=a*Math.PI/180;return [(r*Math.sin(t)).toFixed(2),(-r*Math.cos(t)).toFixed(2)]}
+for(var i=0;i<n;i++){var p0=pt(i*st-st/2,98),p1=pt(i*st+st/2,98),pa=document.createElementNS(ns,'path');pa.setAttribute('d','M0,0 L'+p0.join(',')+' A98,98 0 0 1 '+p1.join(',')+' Z');pa.setAttribute('fill',cols[i%cols.length]);pa.setAttribute('stroke','#c9ccd1');pa.setAttribute('stroke-width','1');s.appendChild(pa);
+var tx=document.createElementNS(ns,'text');tx.setAttribute('transform','rotate('+(i*st)+') translate(0,-66)');tx.setAttribute('text-anchor','middle');tx.setAttribute('dominant-baseline','middle');tx.setAttribute('fill','#fff');tx.setAttribute('stroke','#000');tx.setAttribute('stroke-width','2.5');tx.setAttribute('paint-order','stroke');tx.setAttribute('font-size','17');tx.setAttribute('font-weight','700');tx.textContent=String(P[i]);s.appendChild(tx)}
+var ring=document.createElementNS(ns,'circle');ring.setAttribute('r','98');ring.setAttribute('fill','none');ring.setAttribute('stroke','#c9ccd1');ring.setAttribute('stroke-width','3');s.appendChild(ring);
+var c=document.createElementNS(ns,'circle');c.setAttribute('r','9');c.setAttribute('fill','#c9ccd1');s.appendChild(c);return s}
 async function rewards(){
-var q=await Promise.all([sb.from('profiles').select('points').eq('id',me.id).single(),sb.from('settings').select('reward_cost').eq('id',1).single(),sb.from('spins').select('day').eq('user_id',me.id).order('day',{ascending:false}).limit(1),sb.from('tasks').select('*').eq('active',true).order('created_at',{ascending:false}),sb.from('task_submissions').select('task_id,status').eq('user_id',me.id),sb.from('reward_claims').select('status,created_at').eq('user_id',me.id).order('created_at',{ascending:false}).limit(5)]),
-pts=(q[0].data||{}).points||0,cost=(q[1].data||{}).reward_cost||500,today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Damascus'}),spun=!!(q[2].data&&q[2].data[0]&&q[2].data[0].day===today);
+var q=await Promise.all([sb.from('profiles').select('points,code,extra_spins').eq('id',me.id).single(),sb.from('settings').select('reward_cost').eq('id',1).single(),sb.from('spins').select('day').eq('user_id',me.id).order('day',{ascending:false}).limit(1),sb.from('tasks').select('*').eq('active',true).order('created_at',{ascending:false}),sb.from('task_submissions').select('task_id,status').eq('user_id',me.id),sb.from('reward_claims').select('status,created_at').eq('user_id',me.id).order('created_at',{ascending:false}).limit(5)]),
+pts=(q[0].data||{}).points||0,ex=(q[0].data||{}).extra_spins||0,code=(q[0].data||{}).code||'—',cost=(q[1].data||{}).reward_cost||500,today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Damascus'}),spun=!!(q[2].data&&q[2].data[0]&&q[2].data[0].day===today);
 view.appendChild(h('h2',0,['المكافآت']));
 var bar=h('div');bar.style.width=Math.min(100,Math.round(pts/cost*100))+'%';
-view.appendChild(h('div',{class:'box'},[h('div',{class:'mute'},['نقاطك']),h('div',{class:'big'},[String(pts)]),h('div',{class:'bar'},[bar]),h('div',{class:'mute'},['اجمع '+cost+' نقطة واحصل على تصميم مجاني من السلطان 🎁'])]));
-var wh=h('div',{class:'wheel'}),wm=h('div',{class:'msg',role:'status'}),sp=h('button',{class:'btn'},[spun?'لفّيت اليوم، ارجع بكرا':'لفّ العجلة']);sp.disabled=spun;
-sp.onclick=async function(){sp.disabled=true;try{var r=await sb.rpc('daily_spin');if(r.error)throw r.error;wh.style.transform='rotate('+(1440+Math.floor(Math.random()*360))+'deg)';sp.textContent='لفّيت اليوم، ارجع بكرا';setTimeout(function(){ok(wm,'ربحت '+r.data+' نقطة 🎉');setTimeout(function(){go('rewards')},2500)},3600)}catch(e){var t=(e&&e.message)||'',dup=/already spun/.test(t);wm.className='msg err';wm.textContent=dup?'لفّيت اليوم، ارجع بكرا.':'تعذّر التنفيذ، جرّب مرة ثانية.';if(!dup)sp.disabled=false}};
-view.appendChild(h('div',{class:'box',style:'text-align:center'},[h('h3',0,['عجلة الحظ اليومية']),h('p',{class:'mute'},['لفّة وحدة باليوم، وكل لفّة بتجيب نقاط.']),h('div',{class:'pin'}),wh,sp,wm]));
+view.appendChild(h('div',{class:'box'},[h('div',{class:'mute'},['كود حسابك: ',h('b',{style:'direction:ltr;display:inline-block;user-select:all;color:#fff'},[code])]),h('div',{class:'mute',style:'margin-top:8px'},['نقاطك']),h('div',{class:'big'},[String(pts)]),h('div',{class:'bar'},[bar]),h('div',{class:'mute'},['اجمع '+cost+' نقطة واحصل على تصميم مجاني من السلطان 🎁'])]));
+var PR=[5,5,10,10,15,20,25,50],wh=wheelSVG(PR),wm=h('div',{class:'msg',role:'status'}),can=!spun||ex>0,sp=h('button',{class:'btn'},[!spun?'لفّ العجلة (لفّتك اليومية)':(ex>0?'استعمل لفّة مجانية ('+ex+')':'لفّيت اليوم، ارجع بكرا')]);sp.disabled=!can;
+sp.onclick=async function(){sp.disabled=true;try{var r=await sb.rpc('daily_spin');if(r.error)throw r.error;var res=r.data;wh.style.transform='rotate('+(1800+(360-res.idx*(360/PR.length))%360)+'deg)';setTimeout(function(){ok(wm,'ربحت '+res.points+' نقطة 🎉');setTimeout(function(){go('rewards')},2500)},4200)}catch(e){var t=(e&&e.message)||'',dup=/already spun/.test(t);wm.className='msg err';wm.textContent=dup?'ما عندك لفّات متاحة الآن، ارجع بكرا.':'تعذّر التنفيذ، جرّب مرة ثانية.';if(!dup)sp.disabled=false}};
+view.appendChild(h('div',{class:'box',style:'text-align:center'},[h('h3',0,['عجلة الحظ']),h('p',{class:'mute'},['لفّة يومية مجانية، ولفّات إضافية من المهمات. الأرقام هي النقاط اللي ممكن تربحها.']),h('div',{class:'pin'}),h('div',{class:'wheelbox'},[wh]),sp,wm]));
 var st={};(q[4].data||[]).forEach(function(x){st[x.task_id]=x.status});
 var tb=h('div',{class:'box'},[h('h3',0,['المهمات'])]);if(!(q[3].data||[]).length)tb.appendChild(h('p',{class:'mute'},['لا توجد مهمات حالياً.']));
-(q[3].data||[]).forEach(function(t){var m=h('div',{class:'msg err',role:'status'}),f=h('input',{type:'file',accept:'image/*'}),r=h('div',{class:'row'},[h('div',0,[t.kind+' · ',h('b',0,['+'+t.points+' نقطة']),h('br'),h('span',{class:'mute'},[t.description||''])])]);
+(q[3].data||[]).forEach(function(t){var m=h('div',{class:'msg err',role:'status'}),f=h('input',{type:'file',accept:'image/*'}),r=h('div',{class:'row'},[h('div',0,[t.kind+' · ',h('b',0,[(t.points>0?'+'+t.points+' نقطة':'')+(t.points>0&&t.spins>0?' + ':'')+(t.spins>0?t.spins+' لفّة مجانية 🎡':'')]),h('br'),h('span',{class:'mute'},[t.description||''])])]);
 if(st[t.id])r.appendChild(h('span',{class:'tag'+(st[t.id]==='approved'?' ok':'')},[{pending:'بانتظار المراجعة',approved:'تمت',rejected:'مرفوضة'}[st[t.id]]]));
 else{var b=h('button',{class:'btn'},['أرسل الإثبات']),c=h('div',{style:'max-width:200px'},[]);if(/^https:\/\//.test(t.link||''))c.appendChild(h('a',{href:t.link,target:'_blank',rel:'noopener',class:'mute'},['افتح الرابط']));c.appendChild(h('br'));c.appendChild(f);c.appendChild(b);c.appendChild(m);
 b.onclick=function(){if(!f.files[0]){m.textContent='ارفع صورة الإثبات أولاً.';return}run(b,m,async function(){var p=await up(f.files[0],'task'),x=await sb.from('task_submissions').insert({task_id:t.id,user_id:me.id,proof_url:p,status:'pending'});if(x.error)throw x.error;go('rewards')})};r.appendChild(c)}
@@ -113,6 +147,9 @@ cb.onclick=function(){run(cb,cm,async function(){var r=await sb.rpc('claim_free_
 var cl=h('div',{class:'box'},[h('h3',0,['تصميمك المجاني']),h('p',{class:'mute'},[pts<cost?'لسا ناقصك '+(cost-pts)+' نقطة.':'جاهز! اكتب رقم واتساب وبنتواصل معك.']),h('label',{for:'cw'},['رقم الواتساب']),wa,h('p',0,[cb]),cm]);
 (q[5].data||[]).forEach(function(x){cl.appendChild(h('div',{class:'row'},[h('span',{class:'mute'},[when(x.created_at)]),h('span',{class:'tag'+(x.status==='done'?' ok':'')},[{pending:'قيد المراجعة',done:'تم',rejected:'مرفوض (رجعت نقاطك)'}[x.status]])]))});
 view.appendChild(cl)}
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.dp=e;var b=document.getElementById('installBtn');b.hidden=false;b.onclick=async function(){window.dp.prompt();await window.dp.userChoice;window.dp=null;b.hidden=true}});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
+if(/iphone|ipad|ipod/i.test(navigator.userAgent)&&!navigator.standalone)document.getElementById('ioshint').hidden=false;
 (async function(){var r=await sb.auth.getSession();me=r.data.session?r.data.session.user:null;setHead();go('designs')})();
 </script>
 </body>
